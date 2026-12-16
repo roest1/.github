@@ -6,3 +6,5 @@ Shared by all of my repositories.
   of its own.
 - [`GITHUB_SETUP.md`](GITHUB_SETUP.md): how I set up a new repo. CI, rulesets, Actions and
   security settings.
+- [`pull_request_template.md`](pull_request_template.md): what GitHub puts in a new pull
+  request on every repo of mine that has no template of its own.

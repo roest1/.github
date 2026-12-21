@@ -7,7 +7,7 @@
 **Claimed benefit:** <!-- What is better once this merges, in a sentence that can be checked. -->
 
 **Proof:** <!-- The evidence that settles that claim.
-Looks different: before and after pictures, with nothing private in them.
+Looks different: before and after pictures, with nothing private in them. Or "Pictures pending:" what they should show, and the pictures label.
 Faster, smaller or cheaper: a before and after table, with the command and number of runs.
 Neither: how you know it is right, such as the tests that cover it. -->
 

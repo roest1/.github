@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+#####################################################################
+# Is this commit, or this push, about to publish a secret?
+#
+#   guard pre-commit    the staged changes
+#   guard pre-push      every commit being pushed that no remote has yet
+#
+# hooks.config, beside this file, runs it in every repository on the
+# machine. A secret that reaches GitHub cannot be taken back: it has to
+# be revoked, so the check that counts is the one before the push.
+#
+# Two questions, each with its own list:
+#   secret-paths     is this a file that never belongs in a repository
+#   secret-content   is this added line shaped like a credential
+#
+# Only added lines are read, so a secret already in the history does
+# not block every later edit of its file. Findings name the file and
+# line, never the text: a terminal gets scrolled back and pasted.
+#
+# A line holding `guard:allow` is skipped: say on that line why it is
+# safe. `git commit --no-verify` and `git push --no-verify` skip the
+# whole check; `git config hook.secret-guard-commit.enabled false`
+# turns it off for one repository.
+#####################################################################
+set -euo pipefail
+
+HERE=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+
+# Joins a pattern file into the alternations awk matches: catch, exempt
+# (lines starting with `!`) and catch-ignoring-case (`(?i)`), one per
+# output line. A missing file stops the hook, because a guard that runs
+# without its list passes everything.
+patterns() {
+  [[ -f "$1" ]] || { echo "guard: $1 is missing, refusing to run without it" >&2; exit 1; }
+  awk '
+    { sub(/[[:space:]]*#.*/, ""); sub(/^[[:space:]]+/, "") }
+    $0 == "" { next }
+    /^!/ { no = no (no == "" ? "" : "|") substr($0, 2); next }
+    /^\(\?i\)/ { ci = ci (ci == "" ? "" : "|") tolower(substr($0, 5)); next }
+    { yes = yes (yes == "" ? "" : "|") $0 }
+    END { print yes; print no; print ci }
+  ' "$1"
+}
+
+# Loaded here, outside any $(...): bash turns `set -e` off inside one, so
+# a missing list there would fail into an empty pattern and pass everything.
+PATH_LISTS=$(patterns "$HERE/secret-paths")
+LINE_LISTS=$(patterns "$HERE/secret-content")
+{ read -r PATH_YES; read -r PATH_NO; } <<<"$PATH_LISTS"
+{ read -r LINE_YES; read -r _; read -r LINE_CI; } <<<"$LINE_LISTS"
+
+# Reads NUL-separated paths and prints those secret-paths catches.
+bad_paths() {
+  tr '\0' '\n' | YES="$PATH_YES" NO="$PATH_NO" awk '
+    ENVIRON["YES"] != "" && $0 ~ ENVIRON["YES"] && (ENVIRON["NO"] == "" || $0 !~ ENVIRON["NO"])
+  ' | sort -u
+}
+
+# Reads a patch made with -U0 and prints `where:path:line` for each
+# added line secret-content catches. `where` is the commit a push would
+# publish, empty for a commit not made yet.
+bad_lines() {
+  YES="$LINE_YES" CI="$LINE_CI" awk '
+    /^commit [0-9a-f]+$/ { where = substr($2, 1, 12) ":"; next }
+    /^diff --git / { header = 1; next }
+    header && /^\+\+\+ / { path = substr($0, 7); next }
+    /^@@ / { header = 0; split($3, a, ","); line = substr(a[1], 2) + 0; next }
+    !header && /^\+/ {
+      text = substr($0, 2)
+      if (text !~ /guard:allow/ &&
+          ((ENVIRON["YES"] != "" && text ~ ENVIRON["YES"]) ||
+           (ENVIRON["CI"] != "" && tolower(text) ~ ENVIRON["CI"])))
+        print where path ":" line
+      line++
+    }
+  '
+}
+
+# The options that keep a patch parseable whatever the user's config:
+# a/ and b/ prefixes, no color, no external diff or textconv driver.
+PATCH=(--no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ -U0 --diff-filter=AM)
+QUIET=(-c core.quotePath=false)
+
+paths=""
+lines=""
+case "${1:-}" in
+  pre-commit)
+    paths=$(git "${QUIET[@]}" diff --cached --name-only -z --diff-filter=AM | bad_paths)
+    lines=$(git "${QUIET[@]}" diff --cached "${PATCH[@]}" | bad_lines)
+    bypass="git commit --no-verify"
+    ;;
+  pre-push)
+    # One line per ref: <local ref> <local oid> <remote ref> <remote oid>.
+    # A deleted ref has an all-zero local oid and publishes nothing.
+    tips=()
+    while read -r _ oid _ _; do
+      [[ "$oid" =~ ^0+$ ]] || tips+=("$oid")
+    done
+    (( ${#tips[@]} )) || exit 0
+    # Commits no remote-tracking ref reaches: a new branch is checked in
+    # full, an existing one from where its remote stands. Merges are left
+    # out because their patch is empty unless they resolved a conflict.
+    paths=$(git "${QUIET[@]}" log --no-merges --name-only -z --format= --diff-filter=AM \
+              "${tips[@]}" --not --remotes | bad_paths)
+    lines=$(git "${QUIET[@]}" log --no-merges --format='commit %H' "${PATCH[@]}" \
+              "${tips[@]}" --not --remotes | bad_lines)
+    bypass="git push --no-verify"
+    ;;
+  *)
+    echo "usage: guard pre-commit | guard pre-push" >&2
+    exit 2
+    ;;
+esac
+
+[[ -z "$paths$lines" ]] && exit 0
+
+{
+  if [[ -n "$paths" ]]; then
+    echo "guard: files that hold secrets by what they are (hooks/secret-paths):"
+    while IFS= read -r p; do echo "  $p"; done <<<"$paths"
+  fi
+  if [[ -n "$lines" ]]; then
+    echo "guard: added lines shaped like a credential (hooks/secret-content), not shown here:"
+    while IFS= read -r l; do echo "  $l"; done <<<"$lines"
+  fi
+  echo "Open each one. If it is safe, put guard:allow on the line and say why, or skip"
+  echo "the whole check with: $bypass"
+} >&2
+exit 1

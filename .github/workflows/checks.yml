@@ -2,13 +2,15 @@
 #
 #   jobs:
 #     shared:
-#       uses: roest1/.github/.github/workflows/checks.yml@main
+#       uses: roest1/.github/.github/workflows/checks.yml@main # zizmor: ignore[unpinned-uses] my own repo, tracked at main on purpose
 #       permissions:
 #         contents: read
 #
 # and `shared` goes in the `needs` of its `ci ok` job (GITHUB_SETUP.md). `@main` and not
 # a commit: this repo is mine, and a pin here would need a bump PR in every caller for
-# each change. Turn a check off with `with: { markdown: false }` or `workflows: false`.
+# each change. The ignore is part of the line to copy: zizmor wants every reference
+# outside `actions/*` pinned to a hash, so without it the caller's own zizmor job fails.
+# Turn a check off with `with: { markdown: false }` or `workflows: false`.
 name: shared checks
 
 on:
@@ -28,7 +30,9 @@ permissions: {}
 jobs:
   # The flags are the ones nvim adds when it saves Markdown (PROSE_WIDTH and
   # MARKDOWN_ARGS in roest1/dotfiles' nvim/lua/external/web_formatters.lua): prose
-  # wrapped at 90 columns, unless the repo has its own prettier config. Without
+  # wrapped at 90 columns, unless the repo has its own prettier config.
+  # --no-editorconfig because prettier counts an .editorconfig as that config and
+  # then drops every flag here, prose wrap included (prettier 3.10.2). Without
   # them, prettier keeps each paragraph's line breaks as they are, so a paragraph
   # typed on one line stays one line in every editor that does not soft-wrap.
   # Code blocks are left as written: a snippet is often a fragment whose
@@ -43,12 +47,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
       # The version nvim's lsp-servers/package.json has: a newer one may wrap a line
       # differently from the editor. prettier has no dependencies, so the pin is the
       # whole tree.
       - name: prettier --check
         run: |
-          bunx prettier@3.10.2 --check --no-error-on-unmatched-pattern \
+          bunx prettier@3.10.2 --check --no-error-on-unmatched-pattern --no-editorconfig \
             --prose-wrap always --print-width 90 --config-precedence prefer-file \
             --embedded-language-formatting off \
             '**/*.md'
@@ -79,6 +85,9 @@ jobs:
   # The publisher recommends advanced-security mode, which reports to the Security
   # tab and never fails the job. Here the gate is the one `ci ok` check the rulesets
   # require, so findings fail the job instead, the same in public and private repos.
+  # Every caller tracks @main, so the tool versions are pinned here too: the
+  # action's default `latest` would let a new zizmor audit fail every repo at once.
+  # Bump them here on purpose. actionlint still runs the runner image's shellcheck.
   zizmor:
     if: inputs.workflows
     runs-on: ubuntu-latest
@@ -91,3 +100,4 @@ jobs:
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           advanced-security: false
+          version: 1.33.1

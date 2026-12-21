@@ -1,30 +1,47 @@
 #!/usr/bin/env bash
 #####################################################################
-# Is this commit, or this push, about to publish a secret?
+# Is this commit, or this push, about to publish a secret, or, in a
+# public repository, a name that has to stay private?
 #
-#   guard pre-commit    the staged changes
-#   guard pre-push      every commit being pushed that no remote has yet
+#   guard pre-commit        the staged changes
+#   guard commit-msg FILE   the message being committed
+#   guard pre-push          every commit being pushed that no remote has
+#                           yet: its changes and its message
 #
 # hooks.config, beside this file, runs it in every repository on the
 # machine. A secret that reaches GitHub cannot be taken back: it has to
-# be revoked, so the check that counts is the one before the push.
+# be revoked, so the check that counts is the one before the push. A
+# name that reaches a public repository stays in its history and in
+# every clone and fork made since.
 #
-# Two questions, each with its own list:
+# Three questions, each with its own list:
 #   secret-paths     is this a file that never belongs in a repository
 #   secret-content   is this added line shaped like a credential
+#   private terms    in a public repository: does this line name a
+#                    client, an employer, a host or anyone else who
+#                    stays private
 #
-# Only added lines are read, so a secret already in the history does
-# not block every later edit of its file. Findings name the file and
+# The private terms cannot live here, because this repository is
+# public. Each private plugin links its own file into
+# ~/.config/git/private-terms.d/, one term per line, matched as a whole
+# word with case ignored. A client's plugin brings only that client's
+# names, so a machine holds only the terms its plugins bring. With none,
+# the third question is not asked.
+#
+# Only added lines are read, so what is already in the history does not
+# block every later edit of its file. Secret findings name the file and
 # line, never the text: a terminal gets scrolled back and pasted.
 #
 # A line holding `guard:allow` is skipped: say on that line why it is
-# safe. `git commit --no-verify` and `git push --no-verify` skip the
-# whole check; `git config hook.secret-guard-commit.enabled false`
-# turns it off for one repository.
+# safe. `--no-verify` on a commit or a push skips the whole check;
+# `git config hook.<name>.enabled false`, with a name from hooks.config,
+# turns one off for a repository.
 #####################################################################
 set -euo pipefail
 
 HERE=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+TERMS_DIR=$HOME/.config/git/private-terms.d
+CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/git-guard
 
 # Joins a pattern file into the alternations awk matches: catch, exempt
 # (lines starting with `!`) and catch-ignoring-case (`(?i)`), one per
@@ -42,38 +59,108 @@ patterns() {
   ' "$1"
 }
 
+# Succeeds when what is being committed or pushed can be read by anyone:
+# `git config guard.public` when set, else when GitHub's API, asked with
+# no credentials, serves any of the given remote URLs. A private
+# repository answers 404 to a stranger. The answer is kept a day; when
+# GitHub cannot be asked, the last answer stands, and with none the
+# repository counts as public, because a false alarm costs --no-verify
+# and a miss costs a published name. A remote not on GitHub counts as
+# private: nothing here can tell.
+is_public() {
+  local set url slug file vis code
+  set=$(git config --type=bool guard.public 2>/dev/null || true)
+  [[ $set == true ]] && return 0
+  [[ $set == false ]] && return 1
+  mkdir -p "$CACHE" 2>/dev/null || true
+  for url in "$@"; do
+    [[ $url =~ github\.com[:/]+([^/]+)/([^/]+)$ ]] || continue
+    slug="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
+    slug=${slug%/}
+    file="$CACHE/${slug/\//@}"
+    vis=""
+    if [[ -n $(find "$file" -mmin -1440 2>/dev/null) ]]; then
+      vis=$(<"$file")
+    else
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+               "https://api.github.com/repos/$slug" 2>/dev/null || true)
+      case $code in
+        200) vis=public ;;
+        404) vis=private ;;
+        *) vis=$(cat "$file" 2>/dev/null || echo public) ;;
+      esac
+      echo "$vis" >"$file" 2>/dev/null || true
+    fi
+    [[ $vis == public ]] && return 0
+  done
+  return 1
+}
+
 # Loaded here, outside any $(...): bash turns `set -e` off inside one, so
 # a missing list there would fail into an empty pattern and pass everything.
 PATH_LISTS=$(patterns "$HERE/secret-paths")
 LINE_LISTS=$(patterns "$HERE/secret-content")
 { read -r PATH_YES; read -r PATH_NO; } <<<"$PATH_LISTS"
 { read -r LINE_YES; read -r _; read -r LINE_CI; } <<<"$LINE_LISTS"
+TERMS=""
+if [[ -d "$TERMS_DIR" ]]; then
+  TERMS=$(cat "$TERMS_DIR"/* 2>/dev/null | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' \
+            | awk 'NF { print tolower($0) }' | sort -u)
+fi
 
-# Reads NUL-separated paths and prints those secret-paths catches.
-bad_paths() {
-  tr '\0' '\n' | YES="$PATH_YES" NO="$PATH_NO" awk '
-    ENVIRON["YES"] != "" && $0 ~ ENVIRON["YES"] && (ENVIRON["NO"] == "" || $0 !~ ENVIRON["NO"])
-  ' | sort -u
-}
+# What every check prints, one finding a line:
+#   S<TAB>where          a secret; where is [commit:]path:line
+#   P<TAB>where<TAB>term a private term
+# awk program shared by the checks below. ENVIRON carries the patterns,
+# because -v would read their backslashes as escapes.
+MATCH='
+  function esc(s) { gsub(/[][\\.^$*+?(){}|]/, "\\\\&", s); return s }
+  BEGIN {
+    n = split(ENVIRON["TERMS"], term, "\n")
+    for (i = 1; i <= n; i++) word[i] = "(^|[^[:alnum:]_])" esc(term[i]) "($|[^[:alnum:]_])"
+  }
+  function check(text, where,   low, i) {
+    if (text ~ /guard:allow/) return
+    low = tolower(text)
+    if ((ENVIRON["YES"] != "" && text ~ ENVIRON["YES"]) ||
+        (ENVIRON["CI"] != "" && low ~ ENVIRON["CI"]))
+      print "S\t" where
+    for (i = 1; i <= n; i++) if (low ~ word[i]) print "P\t" where "\t" term[i]
+  }
+'
 
-# Reads a patch made with -U0 and prints `where:path:line` for each
-# added line secret-content catches. `where` is the commit a push would
-# publish, empty for a commit not made yet.
-bad_lines() {
-  YES="$LINE_YES" CI="$LINE_CI" awk '
-    /^commit [0-9a-f]+$/ { where = substr($2, 1, 12) ":"; next }
+# Reads a patch made with -U0, `commit <sha>` lines before each commit's
+# part, and checks each added line.
+check_patch() {
+  YES="$LINE_YES" CI="$LINE_CI" TERMS="$TERMS" awk "$MATCH"'
+    /^commit [0-9a-f]+$/ { at = substr($2, 1, 12) ":"; next }
     /^diff --git / { header = 1; next }
     header && /^\+\+\+ / { path = substr($0, 7); next }
     /^@@ / { header = 0; split($3, a, ","); line = substr(a[1], 2) + 0; next }
-    !header && /^\+/ {
-      text = substr($0, 2)
-      if (text !~ /guard:allow/ &&
-          ((ENVIRON["YES"] != "" && text ~ ENVIRON["YES"]) ||
-           (ENVIRON["CI"] != "" && tolower(text) ~ ENVIRON["CI"])))
-        print where path ":" line
-      line++
-    }
+    !header && /^\+/ { check(substr($0, 2), at path ":" line); line++ }
   '
+}
+
+# Reads a commit message and checks every line above git's comments and
+# scissors; $1 says where it is from.
+check_message() {
+  YES="$LINE_YES" CI="$LINE_CI" TERMS="$TERMS" AT="$1" awk "$MATCH"'
+    /^# -+ >8 -+$/ { exit }
+    /^#/ { next }
+    { check($0, ENVIRON["AT"] ":" NR) }
+  '
+}
+
+# Reads NUL-separated paths. A path is a secret by secret-paths, and
+# its name is checked for private terms like a line.
+check_paths() {
+  tr '\0' '\n' | YES="$PATH_YES" NO="$PATH_NO" TERMS="$TERMS" awk "$MATCH"'
+    $0 == "" { next }
+    ENVIRON["YES"] != "" && $0 ~ ENVIRON["YES"] && (ENVIRON["NO"] == "" || $0 !~ ENVIRON["NO"]) {
+      print "S\t" $0
+    }
+    { low = tolower($0); for (i = 1; i <= n; i++) if (low ~ word[i]) print "P\t" $0 "\t" term[i] }
+  ' | sort -u
 }
 
 # The options that keep a patch parseable whatever the user's config:
@@ -81,12 +168,27 @@ bad_lines() {
 PATCH=(--no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ -U0 --diff-filter=AM)
 QUIET=(-c core.quotePath=false)
 
-paths=""
-lines=""
-case "${1:-}" in
+mode=${1:-}
+case "$mode" in
+  pre-commit | commit-msg) mapfile -t urls < <(git remote | xargs -r -n1 git remote get-url 2>/dev/null) ;;
+  pre-push) urls=("${3:-}") ;;
+  *) echo "usage: guard pre-commit | guard commit-msg FILE | guard pre-push" >&2; exit 2 ;;
+esac
+# Asked only when there are terms to look for, so a machine without
+# them never calls GitHub.
+if [[ -n "$TERMS" ]] && ! is_public "${urls[@]}"; then
+  TERMS=""
+fi
+
+found=""
+case "$mode" in
   pre-commit)
-    paths=$(git "${QUIET[@]}" diff --cached --name-only -z --diff-filter=AM | bad_paths)
-    lines=$(git "${QUIET[@]}" diff --cached "${PATCH[@]}" | bad_lines)
+    found=$(git "${QUIET[@]}" diff --cached --name-only -z --diff-filter=AM | check_paths
+            git "${QUIET[@]}" diff --cached "${PATCH[@]}" | check_patch)
+    bypass="git commit --no-verify"
+    ;;
+  commit-msg)
+    found=$(check_message "commit message" <"$2")
     bypass="git commit --no-verify"
     ;;
   pre-push)
@@ -100,28 +202,28 @@ case "${1:-}" in
     # Commits no remote-tracking ref reaches: a new branch is checked in
     # full, an existing one from where its remote stands. Merges are left
     # out because their patch is empty unless they resolved a conflict.
-    paths=$(git "${QUIET[@]}" log --no-merges --name-only -z --format= --diff-filter=AM \
-              "${tips[@]}" --not --remotes | bad_paths)
-    lines=$(git "${QUIET[@]}" log --no-merges --format='commit %H' "${PATCH[@]}" \
-              "${tips[@]}" --not --remotes | bad_lines)
+    range=("${tips[@]}" --not --remotes)
+    found=$(git "${QUIET[@]}" log --no-merges --name-only -z --format= --diff-filter=AM "${range[@]}" | check_paths
+            git "${QUIET[@]}" log --no-merges --format='commit %H' "${PATCH[@]}" "${range[@]}" | check_patch
+            git rev-list --no-merges "${range[@]}" | while read -r sha; do
+              git log -1 --format=%B "$sha" | check_message "${sha:0:12}:message"
+            done)
     bypass="git push --no-verify"
-    ;;
-  *)
-    echo "usage: guard pre-commit | guard pre-push" >&2
-    exit 2
     ;;
 esac
 
-[[ -z "$paths$lines" ]] && exit 0
+[[ -z "$found" ]] && exit 0
 
 {
-  if [[ -n "$paths" ]]; then
-    echo "guard: files that hold secrets by what they are (hooks/secret-paths):"
-    while IFS= read -r p; do echo "  $p"; done <<<"$paths"
+  secrets=$(awk -F'\t' '$1 == "S" { print "  " $2 }' <<<"$found")
+  private=$(awk -F'\t' '$1 == "P" { print "  " $2 "  (" $3 ")" }' <<<"$found")
+  if [[ -n "$secrets" ]]; then
+    echo "guard: secrets, by file name (hooks/secret-paths) or by shape (hooks/secret-content), not shown here:"
+    echo "$secrets"
   fi
-  if [[ -n "$lines" ]]; then
-    echo "guard: added lines shaped like a credential (hooks/secret-content), not shown here:"
-    while IFS= read -r l; do echo "  $l"; done <<<"$lines"
+  if [[ -n "$private" ]]; then
+    echo "guard: this repository is public, and these name a private term ($TERMS_DIR):"
+    echo "$private"
   fi
   echo "Open each one. If it is safe, put guard:allow on the line and say why, or skip"
   echo "the whole check with: $bypass"

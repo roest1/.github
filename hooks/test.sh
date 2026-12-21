@@ -93,6 +93,41 @@ git config core.hooksPath .githooks
 expect_commit pass "own hook and guard both run" notes.md "fine"
 if [[ -f "$T/own-hook-ran" ]]; then ok "repository's own hook ran"; else bad "repository's own hook ran"; fi
 
+# A secret in a commit message is caught too.
+repo
+echo fine >notes.md && git add notes.md
+if git commit -qm "deploy with ghp_$a36" >/dev/null 2>&1; then bad "secret in a message is blocked"; else ok "secret in a message is blocked"; fi
+git reset -q --hard HEAD
+
+# Private terms: checked only where the repository is public.
+export XDG_CACHE_HOME="$T/cache"
+mkdir -p "$HOME/.config/git/private-terms.d" "$XDG_CACHE_HOME/git-guard"
+printf '# a client\nWidgetCo\nAcme Corp\n' >"$HOME/.config/git/private-terms.d/test"
+
+repo
+git config guard.public true
+expect_commit block "term in a public repo is blocked"  notes.md "notes from the widgetco call"
+expect_commit block "two-word term is blocked"          notes.md "ACME CORP said yes"
+expect_commit pass  "term inside a longer word passes"  notes.md "widgetcostume"
+expect_commit block "term in a file name is blocked"    clients/widgetco.md "x"
+echo fine >notes.md && git add notes.md
+if git commit -qm "Ship it for WidgetCo" >/dev/null 2>&1; then bad "term in a message is blocked"; else ok "term in a message is blocked"; fi
+git reset -q --hard HEAD
+echo fine >notes.md && git add notes.md && git commit -q --no-verify -m "Ship it for WidgetCo"
+if git push -q origin main >/dev/null 2>&1; then bad "push stops a term in a message"; else ok "push stops a term in a message"; fi
+
+git config guard.public false
+expect_commit pass "term in a private repo passes" notes.md "notes from the widgetco call"
+
+# Without the setting, GitHub's answer decides; the cache stands in for it.
+git config --unset guard.public
+expect_commit pass "remote not on GitHub counts as private" notes.md "widgetco"
+git remote set-url origin git@github.com:someone/thing.git
+echo private >"$XDG_CACHE_HOME/git-guard/someone@thing"
+expect_commit pass  "GitHub says private: passes" notes.md "widgetco, again"
+echo public >"$XDG_CACHE_HOME/git-guard/someone@thing"
+expect_commit block "GitHub says public: blocked" notes.md "widgetco, once more"
+
 # A missing list stops the guard instead of passing everything.
 cp -r "$HOOKS" "$T/broken" && rm "$T/broken/secret-content"
 if "$T/broken/guard" pre-commit >/dev/null 2>&1; then bad "missing list refuses"; else ok "missing list refuses"; fi

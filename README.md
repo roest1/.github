@@ -15,4 +15,5 @@ Shared by all of my repositories.
   request on every repo of mine that has no template of its own.
 - [`hooks/`](hooks/guard): git hooks every repository on my machines runs, linked by
   `deps.conf`'s `[git]` section. `guard` stops a commit or a push that would publish a
-  secret; its header says how, and `hooks/test.sh` proves it.
+  secret, or a private name in a public repo; its header says how, and `hooks/test.sh`
+  proves it.

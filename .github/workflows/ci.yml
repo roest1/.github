@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  shared:
+    uses: ./.github/workflows/checks.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects the `$/` form
+    permissions:
+      contents: read
+
+  ci-ok:
+    name: ci ok
+    if: always()
+    needs: [shared]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null

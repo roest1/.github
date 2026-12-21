@@ -11,5 +11,8 @@ Shared by all of my repositories.
   of its own.
 - [`GITHUB_SETUP.md`](GITHUB_SETUP.md): how I set up a new repo. CI, rulesets, Actions and
   security settings.
+- [`.github/workflows/checks.yml`](.github/workflows/checks.yml): the CI checks every repo
+  of mine calls: Markdown formatted as the editor saves it, and actionlint and zizmor over
+  its workflows. This repo runs them on itself in `ci.yml`.
 - [`pull_request_template.md`](pull_request_template.md): what GitHub puts in a new pull
   request on every repo of mine that has no template of its own.

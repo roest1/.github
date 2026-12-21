@@ -1,0 +1,93 @@
+# Checks every repo of mine runs the same way, called from its own CI:
+#
+#   jobs:
+#     shared:
+#       uses: roest1/.github/.github/workflows/checks.yml@main
+#       permissions:
+#         contents: read
+#
+# and `shared` goes in the `needs` of its `ci ok` job (GITHUB_SETUP.md). `@main` and not
+# a commit: this repo is mine, and a pin here would need a bump PR in every caller for
+# each change. Turn a check off with `with: { markdown: false }` or `workflows: false`.
+name: shared checks
+
+on:
+  workflow_call:
+    inputs:
+      markdown:
+        description: Check that Markdown is formatted as the editor saves it
+        type: boolean
+        default: true
+      workflows:
+        description: Lint and audit .github/workflows with actionlint and zizmor
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  # The flags are the ones nvim adds when it saves Markdown (PROSE_WIDTH and
+  # MARKDOWN_ARGS in roest1/dotfiles' nvim/lua/external/web_formatters.lua): prose
+  # wrapped at 90 columns, unless the repo has its own prettier config. Without
+  # them, prettier keeps each paragraph's line breaks as they are, so a paragraph
+  # typed on one line stays one line in every editor that does not soft-wrap.
+  # Code blocks are left as written: a snippet is often a fragment whose
+  # indentation says where it goes, and prettier would reindent it as a whole file.
+  markdown:
+    if: inputs.markdown
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # The version nvim's lsp-servers/package.json has: a newer one may wrap a line
+      # differently from the editor. prettier has no dependencies, so the pin is the
+      # whole tree.
+      - name: prettier --check
+        run: |
+          bunx prettier@3.10.2 --check --no-error-on-unmatched-pattern \
+            --prose-wrap always --print-width 90 --config-precedence prefer-file \
+            --embedded-language-formatting off \
+            '**/*.md'
+
+  actionlint:
+    if: inputs.workflows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # actionlint documents a download script, which takes no checksum. The
+      # release's binary is fetched here instead and checked against the sha256
+      # its checksums file published, so a replaced asset fails the job.
+      - name: actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          tarball="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${tarball}"
+          echo "${SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" actionlint
+          ./actionlint -color
+
+  # The publisher recommends advanced-security mode, which reports to the Security
+  # tab and never fails the job. Here the gate is the one `ci ok` check the rulesets
+  # require, so findings fail the job instead, the same in public and private repos.
+  zizmor:
+    if: inputs.workflows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false

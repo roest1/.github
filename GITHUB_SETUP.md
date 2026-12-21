@@ -117,6 +117,14 @@ job cannot run without gating anything. Copy that step from
 [`.github/workflows/ci.yml`](https://github.com/roest1/dotfiles/blob/main/.github/workflows/ci.yml)
 too.
 
+### Call the shared checks
+
+The Markdown, actionlint and zizmor checks are one workflow,
+[`.github/workflows/checks.yml`](.github/workflows/checks.yml) in this repo, that each
+repo calls. Its header has the job to copy in. Add `shared` to `ci ok`'s `needs`. The
+first run usually asks for a formatting commit: run prettier with the flags in the
+`markdown` job, then commit only that.
+
 ### Skip docs-only PRs inside the workflow, never on the trigger
 
 `paths-ignore: ['**.md']` on `pull_request` looks like the way to save runner time on a

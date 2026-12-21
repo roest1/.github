@@ -64,7 +64,9 @@ each, with no headings. A repo's own template wins.
    - It changes how something looks: pictures in a table, Before beside After. The ones
      that show it best go here, the rest under Supporting evidence. Look at every picture
      first: nothing private goes on a public repo, and an upload stays at its link after
-     the body changes.
+     the body changes. The pictures may come after the PR is opened: until then the Proof
+     reads `Pictures pending:` and says in one line what they should show, and the PR
+     carries the `pictures` label. It does not merge with that label on.
    - It changes speed, size, cost or another backend number: a table with Before and After
      columns, one measure a row. Same machine and same input for both; under it, the
      command and how many runs.

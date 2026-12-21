@@ -1,6 +1,8 @@
 # .github
 
-Shared by all of my repositories.
+Shared docs and templates for all of my repositories. Reusable workflows and executable
+hooks do not belong here: keep CI self-contained per repo, and put machine-wide hooks in
+[dotfiles](https://github.com/roest1/dotfiles) or a private plugin.
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to write comments, docs, commits and pull
   requests. GitHub shows it on every public repo of mine that has none of its own, and

@@ -7,17 +7,19 @@ own. A pull request fills in the [template](pull_request_template.md).
 
 A comment says what the code cannot: why it is this way, and what goes wrong otherwise.
 
-- Never restate the code. If a comment explains what the code does, rename or extract instead.
-- Name the failure the code prevents, and the alternative a reader would reach for and why not.
+- Never restate the code. If a comment explains what the code does, rename or extract
+  instead.
+- Name the failure the code prevents, and the alternative a reader would reach for and why
+  not.
 - Give every tuned number a line: what it means and why it holds this value.
 - Open a module with the question it answers.
-- Use the language's doc comment (`/** */`, `///`, a docstring) on modules, exported names and
-  constants, so an editor shows it on hover.
+- Use the language's doc comment (`/** */`, `///`, a docstring) on modules, exported names
+  and constants, so an editor shows it on hover.
 - A doc comment gives the caller's contract, not the inside: units, whether a bound is
   inclusive, what empty or null means, what it throws, what it changes besides its result.
 - If a comment is hard to write, the name or the boundary is wrong. Fix that first.
-- A line that switches off a check (`eslint-disable`, `@ts-expect-error`, `# noqa`, `unsafe`,
-  a cast) says on that line why it is safe.
+- A line that switches off a check (`eslint-disable`, `@ts-expect-error`, `# noqa`,
+  `unsafe`, a cast) says on that line why it is safe.
 - A `TODO` names who will do it and why it waits, or links the issue that does.
 - Delete code instead of commenting it out, and leave authors and change history to git.
 - Point only at things that exist. Say the point once; do not argue for it.
@@ -28,21 +30,21 @@ These hold for comments too.
 
 - A doc changes in the same commit as the code it describes. One that no longer holds is
   deleted.
-- One fact, one home: every other place links to it. A fact a file or tool already states (a
-  version, a script, a default) is linked, not copied.
+- One fact, one home: every other place links to it. A fact a file or tool already states
+  (a version, a script, a default) is linked, not copied.
 - Text about this repo's own code says what is true now, with no dates and no "for now" or
   "currently": it changes with the code, and git dates it.
-- Text about anything outside the repo (an upstream bug, a vendor's limit, a measurement) is
-  an observation that goes stale without notice: date it and say how it is known, or link the
-  issue that tracks it. A workaround names the condition for removing it.
+- Text about anything outside the repo (an upstream bug, a vendor's limit, a measurement)
+  is an observation that goes stale without notice: date it and say how it is known, or
+  link the issue that tracks it. A workaround names the condition for removing it.
 - A decision records its reason and what was rejected, so it is not reopened by accident.
 
 ## Commits
 
-- One logical change per commit. Do not reformat lines the change does not touch: it buries
-  the change a reviewer is trying to read.
-- The body says, in prose, why the change matters and what it cost. One that departs from an
-  earlier decision says so, and why. The title follows the repo's own log.
+- One logical change per commit. Do not reformat lines the change does not touch: it
+  buries the change a reviewer is trying to read.
+- The body says, in prose, why the change matters and what it cost. One that departs from
+  an earlier decision says so, and why. The title follows the repo's own log.
 - Nothing goes in that the repo may not hold: secrets, or data, documents and code someone
   else owns.
 
@@ -70,5 +72,5 @@ each, with no headings. A repo's own template wins.
      tests that cover it. Never invent a measure to fill a table.
 6. **Open:** what is undone, unchecked or related, with links. Leave it out if there is
    nothing.
-7. **Supporting evidence** (optional): logs, more pictures and links that back the proof but
-   are not needed to judge it. Long output goes under `<details>`.
+7. **Supporting evidence** (optional): logs, more pictures and links that back the proof
+   but are not needed to judge it. Long output goes under `<details>`.

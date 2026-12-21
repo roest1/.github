@@ -10,20 +10,10 @@
 # a commit: this repo is mine, and a pin here would need a bump PR in every caller for
 # each change. The ignore is part of the line to copy: zizmor wants every reference
 # outside `actions/*` pinned to a hash, so without it the caller's own zizmor job fails.
-# Turn a check off with `with: { markdown: false }` or `workflows: false`.
 name: shared checks
 
 on:
   workflow_call:
-    inputs:
-      markdown:
-        description: Check that Markdown is formatted as the editor saves it
-        type: boolean
-        default: true
-      workflows:
-        description: Lint and audit .github/workflows with actionlint and zizmor
-        type: boolean
-        default: true
 
 permissions: {}
 
@@ -38,7 +28,6 @@ jobs:
   # Code blocks are left as written: a snippet is often a fragment whose
   # indentation says where it goes, and prettier would reindent it as a whole file.
   markdown:
-    if: inputs.markdown
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -60,7 +49,6 @@ jobs:
             '**/*.md'
 
   actionlint:
-    if: inputs.workflows
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -89,7 +77,6 @@ jobs:
   # action's default `latest` would let a new zizmor audit fail every repo at once.
   # Bump them here on purpose. actionlint still runs the runner image's shellcheck.
   zizmor:
-    if: inputs.workflows
     runs-on: ubuntu-latest
     permissions:
       contents: read

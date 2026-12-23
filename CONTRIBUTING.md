@@ -53,7 +53,10 @@ each, with no headings. A repo's own template wins.
 
 1. **Blocked by** (optional): a link to what has to land first, and why. Open the PR as a
    draft.
-2. **Why:** the problem, and what it costs to leave it.
+2. **Why:** the problem, and what it costs to leave it. Name what it fixes or responds to by
+   its exact ID or link, never only a description: every advisory (`GHSA-…`), an issue
+   (`owner/repo#123`), a commit, a failed run. GitHub links an ID by itself, so a reader is
+   one click from the source.
 3. **What:** the solution, and why this one if there was a choice. Not a tour of the diff.
 4. **Claimed benefit:** what is better once this merges, in one sentence that can be
    checked. If it only repeats the Why, fold the two together.

@@ -30,6 +30,10 @@ These hold for comments too.
   deleted.
 - One fact, one home: every other place links to it. A fact a file or tool already states (a
   version, a script, a default) is linked, not copied.
+- Do not reteach what an official source explains (a tool, a language, an API, a protocol, a
+  standard): link it, at the exact section, and explain only what a reader needs to follow our
+  point. Write what it cannot say: what we use it for, where and why. If no official source
+  covers it, say what we chose, and do not present a guess as fact.
 - Text about this repo's own code says what is true now, with no dates and no "for now" or
   "currently": it changes with the code, and git dates it.
 - Text about anything outside the repo (an upstream bug, a vendor's limit, a measurement) is

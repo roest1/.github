@@ -1,6 +1,6 @@
 **Blocked by:** <!-- Optional. A link to what has to land first, and why. Open the PR as a draft. Delete this line if nothing blocks it. -->
 
-**Why:** <!-- The problem, and what it costs to leave it. -->
+**Why:** <!-- The problem, and what it costs to leave it. Link what it fixes by its exact ID: an issue, advisory, commit or failed run. -->
 
 **What:** <!-- The solution, and why this one if there was a choice. Not a tour of the diff. -->
 

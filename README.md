@@ -2,7 +2,8 @@
 
 Shared docs and templates for all of my repositories. Reusable workflows and executable
 hooks do not belong here: keep CI self-contained per repo, and put machine-wide hooks in
-[dotfiles](https://github.com/roest1/dotfiles) or a private plugin.
+[dotfiles](https://github.com/roest1/dotfiles) or a private plugin. The exception is formatting:
+its rules live in [format](https://github.com/roest1/format), and each repo pins a version of them.
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to write comments, docs, commits and pull
   requests. GitHub shows it on every public repo of mine that has none of its own. Its Pull
